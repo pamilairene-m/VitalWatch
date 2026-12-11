@@ -1,0 +1,12 @@
+
+# Application configuration (contains database connection details)
+appsettings.json
+
+# Build output
+bin/
+obj/
+
+# Visual Studio files
+.vs/
+*.user
+*.suo

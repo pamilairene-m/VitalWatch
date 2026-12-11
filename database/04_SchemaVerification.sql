@@ -1,13 +1,11 @@
 
-USE VitalWatchDB;
 
--- ============================================
+
 -- S1-T5: SCHEMA VERIFICATION
--- ============================================
+
 
 
 -- 1. DEFAULT CONSTRAINT TESTS
--- ============================================
 
 -- 1A. Patient: Default Status = Monitored
 
@@ -68,10 +66,7 @@ BEGIN CATCH
     PRINT 'FAIL: ' + ERROR_MESSAGE();
 END CATCH;
 
-
--- ============================================
 -- 2. FOREIGN KEY CONSTRAINT TESTS
--- ============================================
 
 -- 2A. Device.PatientID -> Patient.PatientID
 -- Valid PatientID
@@ -245,9 +240,8 @@ BEGIN CATCH
 END CATCH;
 
 
--- ============================================
+
 -- 3. PRIMARY KEY UNIQUENESS TEST
--- ============================================
 
 PRINT 'TEST 3: Duplicate PatientID';
 
@@ -274,9 +268,7 @@ END CATCH;
 SET IDENTITY_INSERT Patient OFF;
 
 
--- ============================================
 -- 4. NOT NULL CONSTRAINT TESTS
--- ============================================
 
 -- 4A. NurseID cannot be NULL
 
@@ -322,8 +314,4 @@ BEGIN CATCH
 END CATCH;
 
 
--- ============================================
--- END OF S1-T5 VERIFICATION
--- ============================================
 
-PRINT 'S1-T5 verification script completed.';

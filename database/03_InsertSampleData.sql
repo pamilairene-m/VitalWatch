@@ -1,7 +1,7 @@
 
--- =========================================
+
 -- 1. WARD TABLE - 10 RECORDS
--- =========================================
+
 
 INSERT INTO Ward (WardName)
 VALUES
@@ -17,9 +17,9 @@ VALUES
 ('Recovery Ward');
 
 
--- =========================================
+
 -- 2. PATIENT TABLE - 10 RECORDS
--- =========================================
+
 
 INSERT INTO Patient (FirstName, LastName, WardID, Status)
 VALUES
@@ -35,9 +35,8 @@ VALUES
 ('Nisha', 'Thomas', 10, 'Monitored');
 
 
--- =========================================
 -- 3. DEVICE TABLE - 10 RECORDS
--- =========================================
+
 
 INSERT INTO Device (PatientID, DeviceType, Status)
 VALUES
@@ -53,10 +52,10 @@ VALUES
 (10, 'Pulse Oximeter', 'Active');
 
 
--- =========================================
+
 -- 4. VITALREADING TABLE - 200 RECORDS
 -- 20 readings for each of 10 devices
--- =========================================
+
 
 INSERT INTO VitalReading
     (DeviceID, VitalType, ReadingValue, RecordedAt)
@@ -86,9 +85,9 @@ CROSS JOIN
 ) AS N(Num);
 
 
--- =========================================
+
 -- 5. ALERT TABLE - 10 RECORDS
--- =========================================
+
 
 INSERT INTO Alert
     (PatientID, Severity, TriggeredAt, Status, AcknowledgedBy)
@@ -105,9 +104,9 @@ VALUES
 (10, 'High', DATEADD(HOUR, -10, SYSDATETIME()), 'Open', NULL);
 
 
--- =========================================
+
 -- 6. CARETEAMASSIGNMENT TABLE - 10 RECORDS
--- =========================================
+
 
 INSERT INTO CareTeamAssignment
     (PatientID, NurseID, AssignedFrom)
