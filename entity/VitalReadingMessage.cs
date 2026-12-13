@@ -1,7 +1,7 @@
 
 using System;
 
-namespace VitalWatch.dao
+namespace VitalWatch.entity
 {
     public class VitalReadingMessage
     {

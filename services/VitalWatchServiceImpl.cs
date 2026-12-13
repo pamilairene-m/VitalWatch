@@ -3,10 +3,11 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using VitalWatch.dao;
 using VitalWatch.entity;
 using VitalWatch.exception;
 
-namespace VitalWatch.dao
+namespace VitalWatch.services
 {
     public class VitalWatchServiceImpl : IVitalWatchService
     {
@@ -19,7 +20,7 @@ namespace VitalWatch.dao
 
         public TimeSpan? LastAlertProcessingLatency { get; private set; }
 
-        // Sprint 3 constructor - keeps the in-memory implementation working
+        // Sprint 3 constructor
         public VitalWatchServiceImpl(
             VitalWatchDataStore dataStore,
             EwsDemoConfiguration ewsConfiguration)
@@ -31,7 +32,7 @@ namespace VitalWatch.dao
                 ?? throw new ArgumentNullException(nameof(ewsConfiguration));
         }
 
-        // Sprint 4 constructor - uses the database DAO
+        // Sprint 4 constructor
         public VitalWatchServiceImpl(IVitalWatchDao dao)
         {
             _dao = dao
@@ -44,14 +45,12 @@ namespace VitalWatch.dao
             if (patient == null)
                 throw new ArgumentNullException(nameof(patient));
 
-            // Sprint 4: Database operation
             if (_dao != null)
             {
                 _dao.AddPatient(patient);
                 return;
             }
 
-            // Sprint 3: In-memory operation
             lock (_dataStore!.SyncRoot)
             {
                 bool patientExists = _dataStore.Patients
@@ -71,7 +70,6 @@ namespace VitalWatch.dao
             if (device == null)
                 throw new ArgumentNullException(nameof(device));
 
-            // Sprint 4: Database operation
             if (_dao != null)
             {
                 Patient? patient = _dao.GetPatientById(patientId);
@@ -90,7 +88,6 @@ namespace VitalWatch.dao
                 return;
             }
 
-            // Sprint 3: In-memory operation
             lock (_dataStore!.SyncRoot)
             {
                 bool patientExists = _dataStore.Patients
@@ -117,6 +114,59 @@ namespace VitalWatch.dao
             }
         }
 
+        // Validate whether a device supports the requested vital type
+      
+// Validate whether a device supports the requested vital type
+private static void ValidateVitalType(
+    Device device,
+    string vitalType)
+{
+    if (string.IsNullOrWhiteSpace(vitalType))
+    {
+        throw new ArgumentException(
+            "Vital type cannot be empty.");
+    }
+
+    bool isValid = false;
+
+    if (device is HeartRateMonitor)
+    {
+        isValid = vitalType.Equals(
+            "HeartRate",
+            StringComparison.OrdinalIgnoreCase);
+    }
+    else if (device is PulseOximeter)
+    {
+        isValid = vitalType.Equals(
+            "SpO2",
+            StringComparison.OrdinalIgnoreCase);
+    }
+    else if (device is BloodPressureMonitor)
+    {
+        isValid =
+            vitalType.Equals(
+                "SystolicBP",
+                StringComparison.OrdinalIgnoreCase)
+            ||
+            vitalType.Equals(
+                "DiastolicBP",
+                StringComparison.OrdinalIgnoreCase);
+    }
+    else if (device is TemperatureSensor)
+    {
+        isValid = vitalType.Equals(
+            "Temperature",
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    if (!isValid)
+    {
+        throw new InvalidOperationException(
+            $"Vital type '{vitalType}' is not supported by device '{device.GetType().Name}'.");
+    }
+}
+
+
         // Record an incoming vital reading
         public void RecordVitalReading(
             int deviceId,
@@ -124,7 +174,6 @@ namespace VitalWatch.dao
             decimal value,
             DateTime recordedAt)
         {
-            // Sprint 4: Database operation
             if (_dao != null)
             {
                 Device? device = _dao.GetDeviceById(deviceId);
@@ -136,6 +185,9 @@ namespace VitalWatch.dao
                 if (device.Status != "Active")
                     throw new DeviceOfflineException(
                         $"Device {deviceId} is offline.");
+
+                // Validate device and vital type
+                ValidateVitalType(device, vitalType);
 
                 if (!device.PatientID.HasValue)
                     throw new PatientNotFoundException(
@@ -163,7 +215,6 @@ namespace VitalWatch.dao
                 return;
             }
 
-            // Sprint 3: In-memory operation
             lock (_dataStore!.SyncRoot)
             {
                 Device? device = _dataStore.Devices
@@ -176,6 +227,9 @@ namespace VitalWatch.dao
                 if (device.Status != "Active")
                     throw new DeviceOfflineException(
                         $"Device {deviceId} is offline.");
+
+                // Validate device and vital type
+                ValidateVitalType(device, vitalType);
 
                 if (!device.PatientID.HasValue)
                     throw new PatientNotFoundException(
@@ -204,7 +258,9 @@ namespace VitalWatch.dao
             }
         }
 
-        // Calculate demonstration EWS using the last five HeartRate readings
+        // Calculate demonstration EWS
+        // Database: HeartRate average
+        // In-memory: HeartRate and SpO2 trend
         public decimal ComputeEarlyWarningScore(int patientId)
         {
             // Sprint 4: Database operation
@@ -225,7 +281,7 @@ namespace VitalWatch.dao
                 decimal averageHeartRate = recentReadings
                     .Average(r => r.ReadingValue);
 
-                // Demonstration formula only; not clinically validated
+                // Demonstration formula only
                 decimal score = (averageHeartRate - 90) / 2.5m;
 
                 return Math.Clamp(score, 0, 10);
@@ -246,7 +302,8 @@ namespace VitalWatch.dao
                     .Select(d => d.DeviceID)
                     .ToList();
 
-                List<VitalReading> recentReadings =
+                // Latest five HeartRate readings
+                List<VitalReading> heartRateReadings =
                     _dataStore.VitalReadings
                         .Where(r =>
                             r.DeviceID.HasValue &&
@@ -256,24 +313,72 @@ namespace VitalWatch.dao
                                 StringComparison.OrdinalIgnoreCase))
                         .OrderByDescending(r => r.RecordedAt)
                         .Take(5)
+                        .OrderBy(r => r.RecordedAt)
                         .ToList();
 
-                if (recentReadings.Count == 0)
+                // Latest five SpO2 readings
+                List<VitalReading> oxygenReadings =
+                    _dataStore.VitalReadings
+                        .Where(r =>
+                            r.DeviceID.HasValue &&
+                            deviceIds.Contains(r.DeviceID.Value) &&
+                            r.VitalType.Equals(
+                                "SpO2",
+                                StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(r => r.RecordedAt)
+                        .Take(5)
+                        .OrderBy(r => r.RecordedAt)
+                        .ToList();
+
+                if (heartRateReadings.Count == 0)
                     return 0;
 
-                decimal averageHeartRate = recentReadings
+                // Existing demonstration HeartRate score
+                decimal averageHeartRate = heartRateReadings
                     .Average(r => r.ReadingValue);
 
-                decimal score = (averageHeartRate - 90) / 2.5m;
+                decimal heartRateScore =
+                    Math.Clamp((averageHeartRate - 90) / 2.5m, 0, 10);
 
-                return Math.Clamp(score, 0, 10);
+                // Demonstration-only HeartRate trend
+                decimal heartRateTrendScore = 0;
+
+                if (heartRateReadings.Count >= 2)
+                {
+                    decimal heartRateIncrease =
+                        heartRateReadings.Last().ReadingValue -
+                        heartRateReadings.First().ReadingValue;
+
+                    heartRateTrendScore =
+                        Math.Clamp(heartRateIncrease / 5m, 0, 5);
+                }
+
+                // Demonstration-only SpO2 trend
+                decimal oxygenTrendScore = 0;
+
+                if (oxygenReadings.Count >= 2)
+                {
+                    decimal oxygenDrop =
+                        oxygenReadings.First().ReadingValue -
+                        oxygenReadings.Last().ReadingValue;
+
+                    oxygenTrendScore =
+                        Math.Clamp(oxygenDrop / 2m, 0, 5);
+                }
+
+                // Combined trend score
+                decimal combinedTrendScore =
+                    heartRateTrendScore + oxygenTrendScore;
+
+                return Math.Max(
+                    heartRateScore,
+                    combinedTrendScore);
             }
         }
 
-        // Raise a clinical alert using demonstration severity boundaries
+        // Raise a clinical alert
         public Alert RaiseClinicalAlert(int patientId, decimal score)
         {
-            // Sprint 4: Database operation
             if (_dao != null)
             {
                 Patient? patient = _dao.GetPatientById(patientId);
@@ -305,7 +410,6 @@ namespace VitalWatch.dao
                     null);
             }
 
-            // Sprint 3: In-memory operation
             lock (_dataStore!.SyncRoot)
             {
                 Patient? patient = _dataStore.Patients
@@ -358,25 +462,64 @@ namespace VitalWatch.dao
             return "Low";
         }
 
-        // Process a reading and automatically evaluate clinical alerts
-        // This method is used by the Sprint 3 in-memory pipeline.
+        // Process a reading and automatically evaluate alerts
         public bool ProcessReadingAndEvaluateAlert(
             int deviceId,
             string vitalType,
             decimal value,
             DateTime recordedAt)
         {
-            if (_dataStore == null || _ewsConfiguration == null)
-                throw new InvalidOperationException(
-                    "The reading pipeline requires the in-memory service constructor.");
-
             Stopwatch stopwatch = Stopwatch.StartNew();
 
             try
             {
                 int patientId;
 
-                lock (_dataStore.SyncRoot)
+                if (_dao != null)
+                {
+                    // Sprint 4: Database-backed processing
+                    Device? device = _dao.GetDeviceById(deviceId);
+
+                    if (device == null)
+                        throw new InvalidOperationException(
+                            $"Device {deviceId} was not found.");
+
+                    if (device.Status != "Active")
+                        throw new DeviceOfflineException(
+                            $"Device {deviceId} is offline.");
+
+                    if (!device.PatientID.HasValue)
+                        throw new PatientNotFoundException(
+                            "No patient is assigned to this device.");
+
+                    patientId = device.PatientID.Value;
+
+                    // Persist the incoming reading
+                    RecordVitalReading(
+                        deviceId, vitalType, value, recordedAt);
+
+                    // Evaluate only HeartRate readings
+                    if (!vitalType.Equals(
+                        "HeartRate",
+                        StringComparison.OrdinalIgnoreCase))
+                        return false;
+
+                    decimal score = ComputeEarlyWarningScore(patientId);
+
+                    // Database constructor uses the default LowScore threshold of 2
+                    if (score < 2)
+                        return false;
+
+                    if (_dao.HasOpenAlertForPatient(patientId))
+                        return false;
+
+                    RaiseClinicalAlert(patientId, score);
+
+                    return true;
+                }
+
+                // Sprint 3: In-memory processing
+                lock (_dataStore!.SyncRoot)
                 {
                     Device? device = _dataStore.Devices
                         .FirstOrDefault(d => d.DeviceID == deviceId);
@@ -393,22 +536,19 @@ namespace VitalWatch.dao
                 }
 
                 RecordVitalReading(
-                    deviceId,
-                    vitalType,
-                    value,
-                    recordedAt);
+                    deviceId, vitalType, value, recordedAt);
 
                 if (!vitalType.Equals(
                     "HeartRate",
                     StringComparison.OrdinalIgnoreCase))
                     return false;
 
-                decimal score = ComputeEarlyWarningScore(patientId);
+                decimal inMemoryScore = ComputeEarlyWarningScore(patientId);
 
-                if (score < _ewsConfiguration.LowScore)
+                if (inMemoryScore < _ewsConfiguration!.LowScore)
                     return false;
 
-                lock (_dataStore.SyncRoot)
+                lock (_dataStore!.SyncRoot)
                 {
                     bool hasOpenAlert = _dataStore.Alerts.Any(a =>
                         a.PatientID == patientId &&
@@ -419,7 +559,7 @@ namespace VitalWatch.dao
                     if (hasOpenAlert)
                         return false;
 
-                    RaiseClinicalAlert(patientId, score);
+                    RaiseClinicalAlert(patientId, inMemoryScore);
 
                     return true;
                 }
@@ -427,11 +567,7 @@ namespace VitalWatch.dao
             finally
             {
                 stopwatch.Stop();
-
-                lock (_dataStore.SyncRoot)
-                {
-                    LastAlertProcessingLatency = stopwatch.Elapsed;
-                }
+                LastAlertProcessingLatency = stopwatch.Elapsed;
             }
         }
 
@@ -441,7 +577,6 @@ namespace VitalWatch.dao
             int nurseId,
             DateTime acknowledgedAt)
         {
-            // Sprint 4: Database operation
             if (_dao != null)
             {
                 Alert? alert = _dao.GetAlertById(alertId);
@@ -476,7 +611,6 @@ namespace VitalWatch.dao
                 return;
             }
 
-            // Sprint 3: In-memory operation
             lock (_dataStore!.SyncRoot)
             {
                 Alert? alert = _dataStore.Alerts
@@ -508,7 +642,6 @@ namespace VitalWatch.dao
         // Resolve an existing alert
         public void ResolveAlert(int alertId)
         {
-            // Sprint 4: Database operation
             if (_dao != null)
             {
                 Alert? alert = _dao.GetAlertById(alertId);
@@ -527,7 +660,6 @@ namespace VitalWatch.dao
                 return;
             }
 
-            // Sprint 3: In-memory operation
             lock (_dataStore!.SyncRoot)
             {
                 Alert? alert = _dataStore.Alerts
@@ -548,7 +680,6 @@ namespace VitalWatch.dao
         // Discharge a patient from remote monitoring
         public void DischargePatient(int patientId)
         {
-            // Sprint 4: Database operation
             if (_dao != null)
             {
                 Patient? patient = _dao.GetPatientById(patientId);
@@ -561,7 +692,6 @@ namespace VitalWatch.dao
                 return;
             }
 
-            // Sprint 3: In-memory operation
             lock (_dataStore!.SyncRoot)
             {
                 Patient? patient = _dataStore.Patients
@@ -573,7 +703,7 @@ namespace VitalWatch.dao
 
                 patient.Status = "Discharged";
 
-                var assignedDevices = _dataStore.Devices
+                List<Device> assignedDevices = _dataStore.Devices
                     .Where(d => d.PatientID == patientId)
                     .ToList();
 
@@ -583,5 +713,84 @@ namespace VitalWatch.dao
                 }
             }
         }
+
+
+
+public List<WardRiskSummary> GetWardRiskSummary()
+{
+    if (_dao == null)
+    {
+        throw new InvalidOperationException(
+            "Database access is not configured.");
+    }
+
+    return _dao.GetWardRiskSummary();
+}
+// Retrieve the number of readings recorded since a given time
+public int GetReadingCountSince(DateTime since)
+{
+    if (_dao != null)
+    {
+        return _dao.GetReadingCountSince(since);
+    }
+
+    lock (_dataStore!.SyncRoot)
+    {
+        return _dataStore.VitalReadings
+            .Count(r => r.RecordedAt >= since);
+    }
+}
+
+// Retrieve the most recent alerts
+public List<Alert> GetRecentAlerts(int count)
+{
+    if (_dao != null)
+    {
+        return _dao.GetRecentAlerts(count);
+    }
+
+    lock (_dataStore!.SyncRoot)
+    {
+        return _dataStore.Alerts
+            .OrderByDescending(a => a.TriggeredAt)
+            .Take(count)
+            .ToList();
+    }
+}
+
+// Retrieve a device by its ID
+public Device? GetDeviceById(int deviceId)
+{
+    if (_dao != null)
+    {
+        return _dao.GetDeviceById(deviceId);
+    }
+
+    lock (_dataStore!.SyncRoot)
+    {
+        return _dataStore.Devices
+            .FirstOrDefault(d => d.DeviceID == deviceId);
+    }
+}
+
+// Retrieve all active devices
+public List<Device> GetActiveDevices()
+{
+    if (_dao != null)
+    {
+        return _dao.GetActiveDevices();
+    }
+
+    lock (_dataStore!.SyncRoot)
+    {
+        return _dataStore.Devices
+            .Where(d =>
+                d.Status.Equals(
+                    "Active",
+                    StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+}
+       
     }
 }

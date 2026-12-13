@@ -4,8 +4,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using VitalWatch.entity;
 
-namespace VitalWatch.dao
+namespace VitalWatch.services
 {
     public class DeviceDisconnectMonitor
     {

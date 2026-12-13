@@ -7,8 +7,14 @@ namespace VitalWatch.dao
     public interface IVitalWatchDao
     {
         // Patient operations
-        int AddPatient(Patient patient);
 
+        List<WardRiskSummary> GetWardRiskSummary();
+
+int GetReadingCountSince(DateTime since);
+
+List<Alert> GetRecentAlerts(int count);
+        int AddPatient(Patient patient);
+                                                     
         Patient? GetPatientById(int patientId);
 
         // Device operations
@@ -29,6 +35,10 @@ namespace VitalWatch.dao
 
         Alert? GetAlertById(int alertId);
 
+
+        List<Device> GetActiveDevices();
+
+          bool HasOpenAlertForPatient(int patientId);
         bool IsNurseAssignedToPatient(
             int patientId,
             int nurseId);

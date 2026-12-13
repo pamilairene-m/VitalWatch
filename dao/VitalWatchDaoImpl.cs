@@ -109,51 +109,136 @@ namespace VitalWatch.dao
         }
 
         // Retrieve a device using DeviceID
-        public Device? GetDeviceById(int deviceId)
+        
+// Retrieve a device using DeviceID
+public Device? GetDeviceById(int deviceId)
+{
+    using SqlConnection connection = DBConnection.GetConnection();
+
+    string query = @"
+        SELECT DeviceID, PatientID, DeviceType, Status
+        FROM Device
+        WHERE DeviceID = @DeviceID";
+
+    using SqlCommand command = new SqlCommand(query, connection);
+
+    command.Parameters.Add(
+        "@DeviceID", SqlDbType.Int).Value = deviceId;
+
+    using SqlDataReader reader = command.ExecuteReader();
+
+    if (!reader.Read())
+    {
+        return null;
+    }
+
+    int id = reader.GetInt32(0);
+
+    int? patientId = reader.IsDBNull(1)
+        ? null
+        : reader.GetInt32(1);
+
+    string deviceType = reader.GetString(2);
+    string status = reader.GetString(3);
+
+    if (deviceType == "Heart Monitor" ||
+        deviceType == "HeartRateMonitor")
+    {
+        return new HeartRateMonitor(
+            id, patientId, status: status);
+    }
+
+    if (deviceType == "Pulse Oximeter" ||
+        deviceType == "PulseOximeter")
+    {
+        return new PulseOximeter(
+            id, patientId, status: status);
+    }
+
+    if (deviceType == "Blood Pressure Monitor" ||
+        deviceType == "BloodPressureMonitor")
+    {
+        return new BloodPressureMonitor(
+            id, patientId, status: status);
+    }
+
+    if (deviceType == "Temperature Sensor" ||
+        deviceType == "TemperatureSensor")
+    {
+        return new TemperatureSensor(
+            id, patientId, status: status);
+    }
+
+    throw new InvalidOperationException(
+        $"Unknown device type: {deviceType}");
+}
+
+
+        // Retrieve all active supported devices assigned to patients
+       
+// Retrieve all active supported devices assigned to patients
+public List<Device> GetActiveDevices()
+{
+    List<Device> devices = new List<Device>();
+
+    using SqlConnection connection = DBConnection.GetConnection();
+
+    string query = @"
+        SELECT DeviceID, PatientID, DeviceType, Status
+        FROM Device
+        WHERE Status = 'Active'
+          AND PatientID IS NOT NULL
+          AND DeviceType IN
+          (
+              'Heart Monitor',
+              'HeartRateMonitor',
+              'Pulse Oximeter',
+              'PulseOximeter',
+              'Blood Pressure Monitor',
+              'BloodPressureMonitor',
+              'Temperature Sensor',
+              'TemperatureSensor'
+          )";
+
+    using SqlCommand command = new SqlCommand(query, connection);
+    using SqlDataReader reader = command.ExecuteReader();
+
+    while (reader.Read())
+    {
+        int deviceId = reader.GetInt32(0);
+        int patientId = reader.GetInt32(1);
+        string deviceType = reader.GetString(2);
+        string status = reader.GetString(3);
+
+        if (deviceType == "Heart Monitor" ||
+            deviceType == "HeartRateMonitor")
         {
-            using SqlConnection connection = DBConnection.GetConnection();
-
-            string query = @"
-                SELECT DeviceID, PatientID, DeviceType, Status
-                FROM Device
-                WHERE DeviceID = @DeviceID";
-
-            using SqlCommand command = new SqlCommand(query, connection);
-
-            command.Parameters.Add(
-                "@DeviceID", SqlDbType.Int).Value = deviceId;
-
-            using SqlDataReader reader = command.ExecuteReader();
-
-            if (!reader.Read())
-            {
-                return null;
-            }
-
-            int id = reader.GetInt32(0);
-
-            int? patientId = reader.IsDBNull(1)
-                ? null
-                : reader.GetInt32(1);
-
-            string deviceType = reader.GetString(2);
-            string status = reader.GetString(3);
-
-            if (deviceType == "HeartRateMonitor")
-            {
-                return new HeartRateMonitor(
-                    id, patientId, status: status);
-            }
-
-            if (deviceType == "PulseOximeter")
-            {
-                return new PulseOximeter(
-                    id, patientId, status: status);
-            }
-
-            throw new InvalidOperationException(
-                $"Unknown device type: {deviceType}");
+            devices.Add(new HeartRateMonitor(
+                deviceId, patientId, status: status));
         }
+        else if (deviceType == "Pulse Oximeter" ||
+                 deviceType == "PulseOximeter")
+        {
+            devices.Add(new PulseOximeter(
+                deviceId, patientId, status: status));
+        }
+        else if (deviceType == "Blood Pressure Monitor" ||
+                 deviceType == "BloodPressureMonitor")
+        {
+            devices.Add(new BloodPressureMonitor(
+                deviceId, patientId, status: status));
+        }
+        else if (deviceType == "Temperature Sensor" ||
+                 deviceType == "TemperatureSensor")
+        {
+            devices.Add(new TemperatureSensor(
+                deviceId, patientId, status: status));
+        }
+    }
+
+    return devices;
+}
+
 
         // Insert multiple vital readings using batch execution
         public void AddVitalReadings(
@@ -192,7 +277,7 @@ namespace VitalWatch.dao
                         VALUES ");
 
                     using SqlCommand command =
-                        new SqlCommand(query.ToString(), connection, transaction);
+                        new SqlCommand("", connection, transaction);
 
                     for (int i = 0; i < batch.Count; i++)
                     {
@@ -342,7 +427,8 @@ namespace VitalWatch.dao
 
             string query = @"
                 SELECT AlertID, PatientID, Severity,
-                       TriggeredAt, Status, AcknowledgedBy
+                       TriggeredAt, Status, AcknowledgedBy,
+                       AcknowledgedAt
                 FROM Alert
                 WHERE AlertID = @AlertID";
 
@@ -370,7 +456,11 @@ namespace VitalWatch.dao
                 ? null
                 : reader.GetInt32(5);
 
-            return new Alert(
+            DateTime? acknowledgedAt = reader.IsDBNull(6)
+                ? null
+                : reader.GetDateTime(6);
+
+            Alert alert = new Alert(
                 reader.GetInt32(0),
                 patientId,
                 reader.GetString(2),
@@ -378,6 +468,36 @@ namespace VitalWatch.dao
                 reader.GetString(4),
                 acknowledgedBy
             );
+
+            alert.AcknowledgedAt = acknowledgedAt;
+
+            return alert;
+        }
+
+        // Check whether a patient already has an open clinical alert
+        public bool HasOpenAlertForPatient(int patientId)
+        {
+            using SqlConnection connection = DBConnection.GetConnection();
+
+            string query = @"
+                SELECT CASE
+                    WHEN EXISTS
+                    (
+                        SELECT 1
+                        FROM Alert
+                        WHERE PatientID = @PatientID
+                          AND Status = 'Open'
+                    )
+                    THEN 1
+                    ELSE 0
+                END";
+
+            using SqlCommand command = new SqlCommand(query, connection);
+
+            command.Parameters.Add(
+                "@PatientID", SqlDbType.Int).Value = patientId;
+
+            return Convert.ToInt32(command.ExecuteScalar()) == 1;
         }
 
         // Check whether a nurse is assigned to a patient
@@ -528,5 +648,132 @@ namespace VitalWatch.dao
                 throw;
             }
         }
+
+        // Retrieve ward risk summary
+     
+        // Retrieve ward risk summary
+        public List<WardRiskSummary> GetWardRiskSummary()
+        {
+            List<WardRiskSummary> summaries =
+                new List<WardRiskSummary>();
+
+            using SqlConnection connection =
+                DBConnection.GetConnection();
+
+            string query = @"
+                SELECT
+                    w.WardID,
+                    w.WardName,
+                    COUNT(a.AlertID) AS OpenAlertCount
+                FROM Ward w
+                LEFT JOIN Patient p
+                    ON p.WardID = w.WardID
+                LEFT JOIN Alert a
+                    ON a.PatientID = p.PatientID
+                    AND a.Status = 'Open'
+                GROUP BY w.WardID, w.WardName
+                ORDER BY OpenAlertCount DESC";
+
+            using SqlCommand command =
+                new SqlCommand(query, connection);
+
+            using SqlDataReader reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                summaries.Add(new WardRiskSummary(
+                    reader.GetInt32(0),
+                    reader.GetString(1),
+                    reader.GetInt32(2)
+                ));
+            }
+
+            return summaries;
+        }
+
+        // Retrieve the number of readings recorded since a given time
+        public int GetReadingCountSince(DateTime since)
+        {
+            using SqlConnection connection =
+                DBConnection.GetConnection();
+
+            string query = @"
+                SELECT COUNT(*)
+                FROM VitalReading
+                WHERE RecordedAt >= @Since";
+
+            using SqlCommand command =
+                new SqlCommand(query, connection);
+
+            command.Parameters.Add(
+                "@Since", SqlDbType.DateTime2).Value = since;
+
+            return Convert.ToInt32(command.ExecuteScalar());
+        }
+
+        // Retrieve the most recent clinical alerts
+        public List<Alert> GetRecentAlerts(int count)
+        {
+            List<Alert> alerts = new List<Alert>();
+
+            using SqlConnection connection =
+                DBConnection.GetConnection();
+
+            string query = @"
+                SELECT TOP (@Count)
+                    AlertID,
+                    PatientID,
+                    Severity,
+                    TriggeredAt,
+                    Status,
+                    AcknowledgedBy,
+                    AcknowledgedAt
+                FROM Alert
+                ORDER BY TriggeredAt DESC";
+
+            using SqlCommand command =
+                new SqlCommand(query, connection);
+
+            command.Parameters.Add(
+                "@Count", SqlDbType.Int).Value = count;
+
+            using SqlDataReader reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                int? patientId = reader.IsDBNull(1)
+                    ? null
+                    : reader.GetInt32(1);
+
+                DateTime? triggeredAt = reader.IsDBNull(3)
+                    ? null
+                    : reader.GetDateTime(3);
+
+                int? acknowledgedBy = reader.IsDBNull(5)
+                    ? null
+                    : reader.GetInt32(5);
+
+                DateTime? acknowledgedAt = reader.IsDBNull(6)
+                    ? null
+                    : reader.GetDateTime(6);
+
+                Alert alert = new Alert(
+                    reader.GetInt32(0),
+                    patientId,
+                    reader.GetString(2),
+                    triggeredAt,
+                    reader.GetString(4),
+                    acknowledgedBy
+                );
+
+                alert.AcknowledgedAt = acknowledgedAt;
+
+                alerts.Add(alert);
+            }
+
+            return alerts;
+        }
+
+
     }
 }

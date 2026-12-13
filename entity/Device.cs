@@ -4,7 +4,7 @@ using System;
 namespace VitalWatch.entity
 {
     public abstract class Device
-    {
+    {            
         // Private backing fields
         private int _deviceID;
         private int? _patientID;

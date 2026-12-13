@@ -1,7 +1,8 @@
 
 using System.Threading.Channels;
+using VitalWatch.entity;
 
-namespace VitalWatch.dao
+namespace VitalWatch.services
 {
     public class VitalReadingChannel
     {

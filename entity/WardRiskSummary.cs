@@ -1,4 +1,5 @@
-namespace VitalWatch.dao
+
+namespace VitalWatch.entity
 {
     // Immutable summary of a ward's alert risk
     public sealed class WardRiskSummary

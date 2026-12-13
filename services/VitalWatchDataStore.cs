@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using VitalWatch.entity;
 
-namespace VitalWatch.dao
+namespace VitalWatch.services
 {
     public class VitalWatchDataStore
     {

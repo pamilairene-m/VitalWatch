@@ -1,13 +1,20 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
-using VitalWatch.entity;
-using VitalWatch.dao;
-using VitalWatch.exception;
+using System.Linq;
 using System.Threading;
-using Microsoft.Data.SqlClient;
-using VitalWatch.util;
 using System.Threading.Tasks;
+using Microsoft.Data.SqlClient;
+using VitalWatch.entity;
+using VitalWatch.services;
+using VitalWatch.exception;
+using VitalWatch.util;
+using VitalWatch.dao;
+using VitalWatch.main;
+
+
+// Start application
+
+
 
 // ==========================================
 // 1. PATIENT ENTITY TESTS
@@ -1554,3 +1561,30 @@ catch (InvalidOperationException ex)
 }
 
 Console.WriteLine("===============================================");
+
+// ==========================================
+// START SPRINT 4 MAIN MODULE
+// ==========================================
+
+
+// ==========================================
+// START SPRINT 4 MAIN MODULE
+// ==========================================
+
+Console.WriteLine(
+    "\n========== STARTING VITALWATCH SPRINT 4 ==========");
+
+// Create DAO object for SQL Server
+IVitalWatchDao databaseDao =
+    new VitalWatchDaoImpl();
+
+// Create database-backed service
+IVitalWatchService databaseService =
+    new VitalWatchServiceImpl(databaseDao);
+
+// Inject service into MainModule
+MainModule sprint4MainModule =
+    new MainModule(databaseService);
+
+// Start Sprint 4 application
+sprint4MainModule.Run();

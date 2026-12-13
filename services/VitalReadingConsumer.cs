@@ -3,20 +3,26 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
+using VitalWatch.entity;
 
-namespace VitalWatch.dao
+namespace VitalWatch.services
 {
     public class VitalReadingConsumer
     {
         private const int WorkerCount = 4;
 
         private readonly VitalReadingChannel _channel;
-        private readonly VitalWatchServiceImpl _service;
+        private readonly IVitalWatchService _service;
         private readonly DeviceLastSeenTracker _lastSeenTracker;
+
+        private long _processedReadingCount;
+
+        public long ProcessedReadingCount =>
+            Interlocked.Read(ref _processedReadingCount);
 
         public VitalReadingConsumer(
             VitalReadingChannel channel,
-            VitalWatchServiceImpl service,
+            IVitalWatchService service,
             DeviceLastSeenTracker lastSeenTracker)
         {
             _channel = channel;
@@ -80,6 +86,9 @@ namespace VitalWatch.dao
                         _lastSeenTracker.UpdateLastSeen(
                             message.DeviceID,
                             message.RecordedAt);
+
+                        Interlocked.Increment(
+                            ref _processedReadingCount);
 
                         if (alertCreated)
                         {

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using VitalWatch.entity;
 
-namespace VitalWatch.dao
+namespace VitalWatch.services
 {
     public class VitalWatchAnalytics
     {

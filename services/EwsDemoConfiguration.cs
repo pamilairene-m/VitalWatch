@@ -1,4 +1,5 @@
-namespace VitalWatch.dao
+
+namespace VitalWatch.services
 {
     public class EwsDemoConfiguration
     {
