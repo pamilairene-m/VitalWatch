@@ -1,4 +1,6 @@
-﻿using System;
+﻿
+/*
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -1588,3 +1590,43 @@ MainModule sprint4MainModule =
 
 // Start Sprint 4 application
 sprint4MainModule.Run();
+*/
+
+
+using System;
+
+using VitalWatch.dao;
+using VitalWatch.services;
+using VitalWatch.main;
+
+// ==========================================
+// START VITALWATCH APPLICATION
+// ==========================================
+
+Console.WriteLine("\n==========================================");
+Console.WriteLine("              VITALWATCH");
+Console.WriteLine("       Patient Vital Monitoring System");
+Console.WriteLine("==========================================");
+
+try
+{
+    // Step 1: Create DAO object for SQL Server
+    IVitalWatchDao databaseDao =
+        new VitalWatchDaoImpl();
+
+    // Step 2: Create database-backed service
+    IVitalWatchService databaseService =
+        new VitalWatchServiceImpl(databaseDao);
+
+    // Step 3: Inject service into MainModule
+    MainModule mainModule =
+        new MainModule(databaseService);
+
+    // Step 4: Start the application
+    mainModule.Run();
+}
+catch (Exception ex)
+{
+    Console.WriteLine("\nUnable to start VitalWatch.");
+    Console.WriteLine($"Error: {ex.Message}");
+}
