@@ -10,3 +10,5 @@ obj/
 .vs/
 *.user
 *.suo
+CoverageReport/
+tests/VitalWatch.Tests/TestResults/
